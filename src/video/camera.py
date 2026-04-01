@@ -4,18 +4,13 @@ import yt_dlp
 class VideoCapture:
     def __init__(self, source=0):
         self.cap = cv2.VideoCapture(source)
-
         if isinstance(source, str) and "youtube.com" in source:
-            print("Obtendo stream do YouTube...")
-
             ydl_opts = {'format': 'best'}
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info = ydl.extract_info(source, download=False)
                 video_url = info['url']
-                
             self.cap = cv2.VideoCapture(video_url)
         else:
-            # Webcam ou arquivo local
             self.cap = cv2.VideoCapture(source)
             
         if not self.cap.isOpened():
@@ -23,9 +18,7 @@ class VideoCapture:
 
     def get_frame(self):
         ret, frame = self.cap.read()
-        if not ret:
-            return None
-        return frame
+        return frame if ret else None
 
     def display_frame(self, frame, window_name="Detecção de EPI Individual"):
         cv2.imshow(window_name, frame)
@@ -39,14 +32,9 @@ class VideoCapture:
         cv2.putText(frame, label, (x1, y1 - 10), 
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 2)
         return frame
-
     def draw_alert_individual(self, frame, bbox, message, status):
-        """
-        Desenha um alerta individual acima da cabeça de cada pessoa.
-        :param status: True para OK, False para SEM EPI.
-        """
         x1, y1, x2, y2 = map(int, bbox)
-        color = (0, 255, 0) if status else (0, 0, 255) # Verde se OK, Vermelho se SEM EPI
+        color = (0, 255, 0) if status else (0, 0, 255)
         
         # Desenha a caixa de fundo da mensagem
         msg_size = cv2.getTextSize(message, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2)[0]
@@ -58,6 +46,10 @@ class VideoCapture:
         
         # Desenha a caixa delimitadora colorida na pessoa
         cv2.rectangle(frame, (x1, y1), (x2, y2), color, 2)
+
+        # Bola maior com borda branca para destaque
+        cv2.circle(frame, (x1 + (x2-x1)//2, y1), 10, color, -1)
+        cv2.circle(frame, (x1 + (x2-x1)//2, y1), 10, (255, 255, 255), 2)
         return frame
 
     def release(self):
