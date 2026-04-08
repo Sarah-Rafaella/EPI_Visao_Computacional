@@ -1,7 +1,7 @@
 from ultralytics import YOLO
 
 class EPIDetector:
-    def __init__(self, model_path = "models/yolo_model.pt"):
+    def __init__(self, model_path = "models/best.pt"):
         self.model = YOLO(model_path)
 
     def detect(self, frame):

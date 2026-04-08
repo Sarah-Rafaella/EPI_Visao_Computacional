@@ -1,16 +1,22 @@
 import cv2
+import os
 from detection.detector import EPIDetector
 
 detector = EPIDetector()
 
-imagem = cv2.imread("data/samples/test.jpg")
+pasta = "data/samples"
 
-detections = detector.detect(imagem)
+for arquivo in os.listdir(pasta):
+    caminho = os.path.join(pasta, arquivo)
 
-print(detections)
+    img = cv2.imread(caminho)
+    if img is None:
+        continue
 
-imagem_com_caixa = detector.draw_detections(imagem)
+    detections = detector.detect(img)
+    img = detector.draw_detections(img)
 
-cv2.imshow("Resultado", imagem_com_caixa)
-cv2.waitKey(0)
+    cv2.imshow("Resultado", img)
+    cv2.waitKey(0)
+
 cv2.destroyAllWindows()
