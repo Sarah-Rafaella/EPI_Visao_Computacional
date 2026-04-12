@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Ambientes
+venv/
+.env/
+
+# Dataset
+data/raw/
+
+# Modelos
+models/*.pt
+
+# Treinamento YOLO
+runs/
+
+# Logs e outputs
+outputs/
+*.log
+
+# VS Code
+.vscode/
+
+# Sistema
+.DS_Store
+Thumbs.db
