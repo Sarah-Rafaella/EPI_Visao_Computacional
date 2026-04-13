@@ -5,11 +5,11 @@ import time
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../')))
 
-from src.video.camera import VideoCapture
-from src.detection.detector import EPIDetector
-from src.rules.epi_rules import EPIRules
+from video.camera import VideoCapture
+from detection.detector import EPIDetector
+from rules.epi_rules import EPIRules
 
-def run_system(source='video_teste.mp4', model_name='ppe.pt'):
+def run_system(source='video_teste.mp4', model_name='best.pt'):
     """
     Função principal para detecção de EPI individual.
     """
@@ -98,4 +98,4 @@ if __name__ == "__main__":
         print(f"ALERTA: Evidência em CORES salva em {filename}")
 
      #run_system(source='video_teste.mp4', model_name='ppe.pt'), source= 0, model_name='ppe.pt' para abrir com a webcam
-    run_system(source='data/models/src/videoTeste/video_teste.mp4', model_name='data/models/src/ppe.pt')
+    run_system(source='data/models/videoTeste/video_teste.mp4', model_name='data/models/best.pt')
