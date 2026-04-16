@@ -5,15 +5,14 @@ import time
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../../')))
 
-from video.camera import VideoCapture
-from detection.detector import EPIDetector
-from rules.epi_rules import EPIRules
+from src.video.camera import VideoCapture
+from src.detection.detector import EPIDetector
+from src.rules.epi_rules import EPIRules
 
 def run_system(source='video_teste.mp4', model_name='best.pt'):
     """
     Função principal para detecção de EPI individual.
     """
-    # Verifica se o modelo especializado existe, senão usa o padrão e avisa.
     model_path = model_name if os.path.exists(model_name) else 'yolov8n.pt'
     if model_path == 'yolov8n.pt':
         print("\nAVISO: Usando modelo padrão (yolov8n.pt).")
@@ -32,11 +31,10 @@ def run_system(source='video_teste.mp4', model_name='best.pt'):
         if frame_color is None:
             break
             
-        frame_gray = cv2.cvtColor(frame_color, cv2.COLOR_BGR2GRAY)
+        # Removido preto e branco → usa direto o frame colorido
+        frame_blurred = cv2.GaussianBlur(frame_color, (3, 3), 0)
         
-        frame_blurred = cv2.GaussianBlur(frame_gray, (3, 3), 0)
-        
-        frame_to_detect = cv2.cvtColor(frame_blurred, cv2.COLOR_GRAY2BGR)
+        frame_to_detect = frame_blurred
         
         results = detector.detect(frame_to_detect)
         detections = detector.process_results(results)
@@ -47,7 +45,7 @@ def run_system(source='video_teste.mp4', model_name='best.pt'):
                 
                 y_start = max(0, y1 - 40)
                 head_h = int((y2 - y1) * 0.4)
-                head_crop = frame_gray[y_start:y1+head_h, x1:x2]
+                head_crop = frame_color[y_start:y1+head_h, x1:x2]
                 
                 if head_crop.size > 0:
                     crop_results = detector.detect_in_crop(head_crop)
@@ -63,7 +61,6 @@ def run_system(source='video_teste.mp4', model_name='best.pt'):
                                     'id': None
                                 })
 
-        # Ele só vai dar "SEM EPI" se a pessoa ficar sem capacete por 15 frames seguidos!
         individual_results = rules.check_infraction_individual(detections)
 
         for pid, (msg, status, bbox, is_new) in individual_results.items():
@@ -78,7 +75,6 @@ def run_system(source='video_teste.mp4', model_name='best.pt'):
         if cv2.waitKey(1) & 0xFF == ord('q'):
             break
 
-            
     video.release()
     print("Sistema encerrado com sucesso.")
 
@@ -97,5 +93,4 @@ if __name__ == "__main__":
             f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')};{pid};{msg};{filename}\n")
         print(f"ALERTA: Evidência em CORES salva em {filename}")
 
-     #run_system(source='video_teste.mp4', model_name='ppe.pt'), source= 0, model_name='ppe.pt' para abrir com a webcam
     run_system(source='data/models/videoTeste/video_teste.mp4', model_name='data/models/best.pt')
