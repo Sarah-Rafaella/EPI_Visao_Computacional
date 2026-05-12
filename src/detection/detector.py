@@ -40,17 +40,28 @@ class EPIDetector:
         """
         return self.pose_model(frame, verbose=False)
 
-    def verify_evidence(self, frame):
+    def verify_evidence(self, frame, person_bbox=None):
         """
-        Sua ideia: Realiza uma segunda análise minuciosa em um frame estático.
-        Usa um limiar de confiança menor (0.25) para tentar achar o capacete 
-        que o vídeo pode ter perdido por causa de movimento.
+        Analisa um frame estático para confirmar a infração.
+        Se person_bbox for fornecido, recorta a região da cabeça antes de analisar,
+        reduzindo falsos negativos causados por contexto da cena.
+        Usa confiança menor (0.25) para capturar capacetes que o vídeo perdeu.
         """
-        # No frame estático não precisamos de track, apenas predict
-        results = self.model.predict(frame, verbose=False, conf=0.25, iou=0.4)
+        frame_analise = frame
+        if person_bbox is not None:
+            x1, y1, x2, y2 = [int(v) for v in person_bbox]
+            h = y2 - y1
+            w = x2 - x1
+            # Recorta a região da cabeça: 40% superior da bbox com margem extra de 20%
+            crop_y1 = max(0, y1 - int(h * 0.15))
+            crop_y2 = min(frame.shape[0], y1 + int(h * 0.40))
+            crop_x1 = max(0, x1 - int(w * 0.20))
+            crop_x2 = min(frame.shape[1], x2 + int(w * 0.20))
+            frame_analise = frame[crop_y1:crop_y2, crop_x1:crop_x2]
+
+        results = self.model.predict(frame_analise, verbose=False, conf=0.25, iou=0.4)
         detections = self.process_results(results)
-        
-        # Verifica se existe QUALQUER capacete na imagem
+
         has_helmet = any(d['label'] == 'helmet' for d in detections)
         return has_helmet, detections
 
