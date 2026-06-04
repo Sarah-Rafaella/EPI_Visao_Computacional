@@ -3,7 +3,9 @@ import numpy as np
 class EPIRules:
     def __init__(self, debounce_frames=15):
         self.infraction_counters = {}
+        self.inconclusive_counters = {}
         self.debounce_frames = debounce_frames
+        self.inconclusive_limit = 10
 
     def _head_visivel(self, kpts, frame_h, frame_w):
         """
@@ -54,6 +56,7 @@ class EPIRules:
                             people[best_pid]["keypoints"] = kpts
 
         self.infraction_counters = {pid: c for pid, c in self.infraction_counters.items() if pid in active_ids}
+        self.inconclusive_counters = {pid: c for pid, c in self.inconclusive_counters.items() if pid in active_ids}
 
         results = {}
         for pid, pdata in people.items():
@@ -66,7 +69,7 @@ class EPIRules:
             if not self._head_visivel(kpts, frame_h, frame_w):
                 # Reseta o contador para não acumular frames invisíveis
                 self.infraction_counters[pid] = 0
-                results[pid] = ("FORA DE ENQUADRAMENTO", True, pdata["bbox"], False)
+                results[pid] = ("FORA DE ENQUADRAMENTO", True, pdata["bbox"], False, None)
                 continue
 
             # --- Montar ROI da cabeça ---
@@ -78,8 +81,8 @@ class EPIRules:
                     hcx = float(valid_head_pts[:, 0].mean())
                     hcy = float(valid_head_pts[:, 1].mean())
                     p_w = px2 - px1
-                    roi_size_w = p_w * 0.75
-                    roi_size_h = p_w * 0.80
+                    roi_size_w = max(p_w * 0.75, 60)
+                    roi_size_h = max(p_w * 0.80, 65)
                     s_x1 = hcx - roi_size_w / 2
                     s_y1 = hcy - roi_size_h
                     s_x2 = hcx + roi_size_w / 2
@@ -117,19 +120,30 @@ class EPIRules:
             elif no_helmet_detected:
                 visual_status = False
             else:
-                visual_status = False  # nada detectado na ROI = sem capacete
+                visual_status = None  # nada detectado na ROI = sem capacete
 
-            msg = "EPI OK" if visual_status else "SEM EPI"
-
-            if visual_status:
+            if visual_status is True:
+                msg = "EPI OK"
                 self.infraction_counters[pid] = 0
+                self.inconclusive_counters[pid] = 0
                 is_new_log = False
-            else:
+            elif visual_status is False:
+                msg = "SEM EPI"
+                self.inconclusive_counters[pid] = 0
                 self.infraction_counters[pid] = self.infraction_counters.get(pid, 0) + 1
                 is_new_log = self.infraction_counters[pid] == self.debounce_frames
+            else:
+                self.inconclusive_counters[pid] = self.inconclusive_counters.get(pid, 0) + 1
+                if self.inconclusive_counters[pid] >= self.inconclusive_limit:
+                    msg = "SEM EPI"
+                    self.infraction_counters[pid] = self.infraction_counters.get(pid, 0) + 1
+                    is_new_log = self.infraction_counters[pid] == self.debounce_frames
+                else:
+                    msg = "VERIFICANDO..."
+                    is_new_log = False
 
             final_bbox = helmet_bbox_for_person if (visual_status and helmet_bbox_for_person) else pdata["bbox"]
-            results[pid] = (msg, visual_status, final_bbox, is_new_log)
+            results[pid] = (msg, visual_status, final_bbox, is_new_log, kpts)
 
         return results
 
