@@ -25,15 +25,13 @@ class EPIDetector:
             print(f"Erro ao carregar modelo de pose: {e}. Usando yolov8n-pose.pt padrão.")
             self.pose_model = YOLO('yolov8n-pose.pt')
 
-        self.conf_threshold = 0.35
-
     def detect(self, frame):
-        return self.model.track(frame, persist=True, verbose=False, conf=self.conf_threshold, iou=0.5)
+        return self.model.track(frame, persist=True, verbose=False, conf=0.25, iou=0.45)
 
     def get_poses(self, frame):
         return self.pose_model(frame, verbose=False)
 
-    def verify_evidence(self, frame, person_bbox=None):
+    def verify_evidence(self, frame, person_bbox=None, keypoints=None):
         """
         Double-check melhorado:
         - Usa os keypoints da pose para recortar apenas a região da CABEÇA, não a bbox inteira.
@@ -47,6 +45,27 @@ class EPIDetector:
             x1, y1, x2, y2 = [int(v) for v in person_bbox]
             h = y2 - y1
             w = x2 - x1
+
+        if keypoints is not None:
+            head_pts = keypoints[0:5]
+            valid_pts = head_pts[head_pts[:, 2] > 0.3]
+            if len(valid_pts) > 0:
+                hcx = float(valid_pts[:, 0].mean())
+                hcy = float(valid_pts[:, 1].mean())
+                margin_w = max(w * 0.4, 40)
+                margin_h = max(w * 0.5, 45)
+                crop_x1 = max(0, int(hcx - margin_w))
+                crop_y1 = max(0, int(hcy - margin_h))
+                crop_x2 = min(frame_w, int(hcx + margin_w))
+                crop_y2 = min(frame_h, int(hcy + margin_h * 0.3))
+                crop_h = crop_y2 - crop_y1
+                crop_w = crop_x2 - crop_x1
+                if crop_h >= 20 and crop_w >= 20:
+                    frame_analise = frame[crop_y1:crop_y2, crop_x1:crop_x2]
+                    results = self.model.predict(frame_analise, verbose=False, conf=0.30, iou=0.4)
+                    detections = self.process_results(results)
+                    has_helmet = any(d['label'] == 'helmet' for d in detections)
+                    return has_helmet, detections    
 
             if y1 < frame_h * 0.05:
                 print(f"[DOUBLE-CHECK] Cabeça próxima da borda superior — infração descartada (pessoa cortada).")
