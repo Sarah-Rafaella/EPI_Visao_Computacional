@@ -23,7 +23,7 @@ def salvar_frame_atual(frame):
     cv2.imwrite(FRAME_ATUAL, frame)
 
 
-def log_infraction(frame_inicial, frames_followup, pid, bbox, msg, detector):
+def log_infraction(frame_inicial, frames_followup, pid, bbox, msg, detector, keypoints=None):
     todos_frames = [frame_inicial] + list(frames_followup)
     # Aumentado para 5/6 para reduzir falso positivo no double-check
     MINIMO_CONFIRMACOES = 5
@@ -32,7 +32,7 @@ def log_infraction(frame_inicial, frames_followup, pid, bbox, msg, detector):
     melhor_frame = frame_inicial
 
     for i, f in enumerate(todos_frames):
-        has_helmet, _ = detector.verify_evidence(f, person_bbox=bbox)
+        has_helmet, _ = detector.verify_evidence(f, person_bbox=bbox, keypoints=keypoints)
         if not has_helmet:
             votos_sem_capacete += 1
             if i > 0:
@@ -54,9 +54,6 @@ def log_infraction(frame_inicial, frames_followup, pid, bbox, msg, detector):
     filename  = os.path.join(EVIDENCIAS_DIR, f"infracao_{pid}_{timestamp}.jpg")
 
     frame_salvar = melhor_frame.copy()
-    cv2.putText(frame_salvar, "INFRAÇÃO CONFIRMADA", (int(bbox[0]), int(bbox[1] - 10)),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
-    cv2.rectangle(frame_salvar, (int(bbox[0]), int(bbox[1])), (int(bbox[2]), int(bbox[3])), (0, 0, 255), 3)
     cv2.imwrite(filename, frame_salvar)
 
     with open("relatorio_epi.csv", "a") as f:
@@ -86,6 +83,9 @@ def run_system(source='video_teste.mp4', model_name='ppe2.pt'):
     pendentes: dict = {}
     frame_count = 0
 
+# --- NOVO MÉTODO PARA CHECAR VISIBILIDADE DA CABEÇA ---
+    start_time = time.time()
+
     while True:
         frame = video.get_frame()
         if frame is None:
@@ -94,6 +94,7 @@ def run_system(source='video_teste.mp4', model_name='ppe2.pt'):
         results            = detector.detect(frame)
         detections         = detector.process_results(results)
         pose_results       = detector.get_poses(frame)
+        frame_limpo        = frame.copy()
         frame              = detector.draw_skeleton(frame, pose_results)
 
         # Passa frame.shape para checar visibilidade da cabeça
@@ -101,21 +102,22 @@ def run_system(source='video_teste.mp4', model_name='ppe2.pt'):
             detections, pose_results, frame_shape=frame.shape[:2]
         )
 
-        for pid, (msg, status, bbox, is_new) in individual_results.items():
+        for pid, (msg, status, bbox, is_new, kpts) in individual_results.items():
             # Não desenha alerta para pessoas fora de enquadramento
             if msg != "FORA DE ENQUADRAMENTO":
                 video.draw_alert_individual(frame, bbox, msg, status)
             if is_new and pid not in pendentes:
                 pendentes[pid] = {
-                    "frame_inicial": frame.copy(),
+                    "frame_inicial": frame_limpo.copy(),
                     "bbox":     bbox,
                     "msg":      msg,
+                    "keypoints": kpts,
                     "followup": deque(maxlen=FOLLOWUP_FRAMES),
                 }
 
         for pid in list(pendentes.keys()):
             p = pendentes[pid]
-            p["followup"].append(frame.copy())
+            p["followup"].append(frame_limpo.copy())
 
             if len(p["followup"]) >= FOLLOWUP_FRAMES:
                 filename = log_infraction(
@@ -125,6 +127,7 @@ def run_system(source='video_teste.mp4', model_name='ppe2.pt'):
                     p["bbox"],
                     p["msg"],
                     detector,
+                    keypoints=p.get("keypoints")
                 )
                 if filename:
                     alerta = Alerta(nivel=NIVEL_PERIGO, mensagem=f"ALERTA: Pessoa {pid} detectada SEM CAPACETE!")
@@ -141,6 +144,8 @@ def run_system(source='video_teste.mp4', model_name='ppe2.pt'):
         frame_count += 1
         if frame_count % 3 == 0:
             salvar_frame_atual(frame)
+        if frame_count % 30 == 0:
+            print(f"FPS: {frame_count / (time.time() - start_time):.1f}")    
 
     video.release()
     print("Sistema encerrado.")
