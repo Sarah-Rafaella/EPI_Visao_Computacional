@@ -14,14 +14,16 @@ from src.interface.backend_client import registrar_infracao_backend
 from src.rules.rules_engine import Alerta, NIVEL_PERIGO
 
 EVIDENCIAS_DIR = "evidencias"
-FRAME_ATUAL    = os.path.join(EVIDENCIAS_DIR, "frame_atual.jpg")
-
-
-def salvar_frame_atual(frame):
+def salvar_frame_atual(frame, camera_id):
     if not os.path.exists(EVIDENCIAS_DIR):
         os.makedirs(EVIDENCIAS_DIR)
-    cv2.imwrite(FRAME_ATUAL, frame)
 
+    arquivo = os.path.join(
+        EVIDENCIAS_DIR,
+        f"{camera_id}.jpg"
+    )
+
+    cv2.imwrite(arquivo, frame)
 
 def log_infraction(frame_inicial, frames_followup, pid, bbox, msg, detector):
     todos_frames = [frame_inicial] + list(frames_followup)
@@ -66,7 +68,11 @@ def log_infraction(frame_inicial, frames_followup, pid, bbox, msg, detector):
     return filename
 
 
-def run_system(source='video_teste.mp4', model_name='ppe2.pt'):
+def run_system(
+    source='video_teste.mp4',
+    model_name='ppe2.pt',
+    camera_id='camera1'
+):
     if os.path.exists(model_name):
         model_path = model_name
     elif os.path.exists('ppe2.pt'):
@@ -130,27 +136,68 @@ def run_system(source='video_teste.mp4', model_name='ppe2.pt'):
                     alerta = Alerta(nivel=NIVEL_PERIGO, mensagem=f"ALERTA: Pessoa {pid} detectada SEM CAPACETE!")
                     enviar_se_importante(alerta)
                     registrar_infracao_backend(
-                        pessoa_id=pid,
-                        mensagem=p["msg"],
-                        evidencia_path=filename,
-                        camera_id="camera-1",
-                    )
+    pessoa_id=pid,
+    mensagem=p["msg"],
+    evidencia_path=filename,
+    camera_id=camera_id,
+)
 
                 del pendentes[pid]
 
         frame_count += 1
         if frame_count % 3 == 0:
-            salvar_frame_atual(frame)
+         salvar_frame_atual(
+        frame,
+        camera_id
+    )
 
     video.release()
     print("Sistema encerrado.")
 
 
+import threading
+
 if __name__ == "__main__":
+
     current_dir = os.path.dirname(__file__)
-    video_path  = os.path.join(current_dir, 'videoTeste', 'video_teste.mp4')
-    if not os.path.exists(video_path):
-        print(f"Vídeo não encontrado em {video_path}, tentando webcam...")
-        video_path = 0
-    model_path = os.path.join(current_dir, 'ppe2.pt')
-    run_system(source=video_path, model_name=model_path)
+
+    model_path = os.path.join(
+        current_dir,
+        "ppe2.pt"
+    )
+
+    video1 = os.path.join(
+        current_dir,
+        "videoTeste",
+        "video_teste.mp4"
+    )
+
+    video2 = os.path.join(
+        current_dir,
+        "videoTeste",
+        "video_teste2.mp4"
+    )
+
+    t1 = threading.Thread(
+        target=run_system,
+        kwargs={
+            "source": video1,
+            "model_name": model_path,
+            "camera_id": "camera1"
+        }
+    )
+
+    t2 = threading.Thread(
+        target=run_system,
+        kwargs={
+            "source": video2,
+            "model_name": model_path,
+            "camera_id": "camera2"
+        }
+    )
+
+    t1.start()
+    t2.start()
+
+    t1.join()
+    t2.join()
